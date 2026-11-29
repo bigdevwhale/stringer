@@ -96,7 +96,8 @@ fun DevelopScreen(photo: String, mode: String, case: String, slot: String, home:
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
             Text(task, style = SType.Title)
             Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().aspectRatio(0.8f).clip(S.RSm).clickable { printed = !printed }) {
+            // a cropped frame shows in its own shape, as it will print (#12)
+            Box(Modifier.fillMaxWidth().aspectRatio(app.stringer.data.Photos.frame(c, current, 0.8f)).clip(S.RSm).clickable { printed = !printed }) {
                 if (printed) Printed(current, Modifier.fillMaxSize(), width = 1000, cells = 120) else Original(current, Modifier.fillMaxSize().background(S.c.print), crop = false)
             }
             Spacer(Modifier.height(10.dp))

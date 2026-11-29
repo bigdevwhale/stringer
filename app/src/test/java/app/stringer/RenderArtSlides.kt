@@ -1,5 +1,7 @@
 package app.stringer
 
+import app.stringer.data.Shot
+import app.stringer.data.Rubric
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +47,12 @@ class RenderArtSlides {
         val h = runBlocking {
             val c = app.container
             DemoSeed.seedIfEmpty(app, c)
+            val h0 = Home(c.db.shots().all(), c.settings.now(), c.catalogue, System.currentTimeMillis(), app.ru)
+            // a long article in the issue (#20): its text must go on to the next card between lines, never through one
+            val w0 = h0.issues.first { it != h0.week }
+            val at = h0.inWeek(w0).first().at + 60_000
+            val text = (1..14).joinToString("\n\n") { "Абзац $it. Утром у булочной снова выстроилась очередь: говорят, привезли тот самый ржаной хлеб с тмином, который пекли здесь ещё до ремонта. Продавщица считает буханки вслух и улыбается каждому." }
+            c.db.shots().insert(Shot(rubric = Rubric.READERS.name, at = at, photo = "", caption = "Хлеб с тмином вернулся", body = text))
             Home(c.db.shots().all(), c.settings.now(), c.catalogue, System.currentTimeMillis(), app.ru)
         }
         val week = h.issues.first { it != h.week }

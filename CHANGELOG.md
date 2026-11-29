@@ -6,6 +6,20 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.5.0] - 2026-11-29
+
+### Fixed
+- **A long article on the cards (#20):** «Share» and print cut it only between lines, so no line is split across two cards and lost.
+- **«As in the task» (#19):** a caption left as the task no longer has the same task repeated under it.
+- **Gaps on the page (#16):** a frame alone in its rubric takes the whole row, the photo on one side and the caption beside it, instead of half a row and an ad with empty space under it.
+- **Cropping (#12):** a cropped frame keeps the shape it was cropped to – 4:5, 1:1, 5:4 or 3:2 – on the proof, the filed frame and the page, instead of being cut again to the page's own frame.
+
+<!-- tg
+Длинная статья в «Поделиться» и при печати больше не теряет строки на стыке карточек
+Кадрирование работает: обрезанный снимок встаёт в номер в выбранной рамке
+Одинокий кадр в рубрике занимает всю строку, без пустот, а подпись «как в задании» больше не дублируется
+-->
+
 ## [1.4.0] - 2026-11-16
 
 ### Changed

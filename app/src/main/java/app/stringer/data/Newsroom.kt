@@ -118,7 +118,23 @@ class Newsroom(private val context: Context, private val db: StringerDatabase, p
 object Photos {
     fun dir(context: Context) = File(context.filesDir, "photos").apply { mkdirs() }
     fun file(context: Context, name: String) = File(dir(context), name)
-    fun fresh(context: Context): File = file(context, "s-${System.currentTimeMillis()}.jpg")
+    fun fresh(context: Context, prefix: String = "s"): File = file(context, "$prefix-${System.currentTimeMillis()}.jpg")
+
+    /** A frame cropped by the correspondent (#12): the paper prints it in its own shape, not cut again. */
+    fun cropped(name: String) = name.startsWith("c-")
+
+    /** The frame a photo shows in: [own] for the place, or the photo's own shape when it was cropped (#12). */
+    fun frame(context: Context, name: String, own: Float): Float =
+        if (cropped(name)) aspect(context, name)?.coerceIn(0.6f, 1.8f) ?: own else own
+
+    private val aspects = java.util.concurrent.ConcurrentHashMap<String, Float>()
+
+    /** Width over height of a photo, read from its header once; null when it can't be read. */
+    fun aspect(context: Context, name: String): Float? = aspects[name] ?: runCatching {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file(context, name).path, o)
+        (o.outWidth.toFloat() / o.outHeight).takeIf { o.outWidth > 0 && o.outHeight > 0 }
+    }.getOrNull()?.also { aspects[name] = it }
 
     /**
      * A photo picked from the phone's gallery, copied into the photos folder: upright, no more than
@@ -167,7 +183,7 @@ object Photos {
         val w = (1f / s).toInt().coerceIn(1, b.width - left)
         val hh = (h / s).toInt().coerceIn(1, b.height - top)
         val out = Bitmap.createBitmap(b, left, top, w, hh)
-        val f = fresh(context)
+        val f = fresh(context, "c")
         f.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 92, it) }
         f.name
     }.getOrNull()

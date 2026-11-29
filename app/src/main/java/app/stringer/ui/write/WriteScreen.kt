@@ -82,7 +82,7 @@ fun WriteScreen(id: Long, home: Home, go: Go) {
             Text(stringResource(R.string.article_hint), style = SType.Small)
             Spacer(Modifier.height(16.dp))
             if (photo.isNotEmpty()) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(S.RSm)) { Printed(photo, Modifier.fillMaxSize(), width = 1000, cells = 110) }
+                Box(Modifier.fillMaxWidth().aspectRatio(app.stringer.data.Photos.frame(ctx(), photo, 1.5f)).clip(S.RSm)) { Printed(photo, Modifier.fillMaxSize(), width = 1000, cells = 110) }
                 Spacer(Modifier.height(10.dp))
                 Row {
                     SoftButton(stringResource(R.string.retake), camera.ask, Modifier.weight(1f), icon = Icons.Rounded.PhotoCamera)

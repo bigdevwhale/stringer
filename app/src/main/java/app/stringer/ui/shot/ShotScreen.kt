@@ -83,7 +83,7 @@ fun ShotScreen(id: Long, home: Home, go: Go) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp)) {
             // Tap the frame, or the switch under it, to see the photo as it was shot.
             if (s.hasPhoto) {
-                Box(Modifier.fillMaxWidth().aspectRatio(0.8f).clip(S.RSm).clickable { printed = !printed }) {
+                Box(Modifier.fillMaxWidth().aspectRatio(app.stringer.data.Photos.frame(c, s.photo, 0.8f)).clip(S.RSm).clickable { printed = !printed }) {
                     if (printed) {
                         Printed(s.photo, Modifier.fillMaxSize(), width = 1000, cells = 120, press = s.press)
                         BoxStamp(stringResource(if (s.front) R.string.stamp_front else R.string.stamp_set), Modifier.align(Alignment.BottomEnd).offset(x = (-10).dp, y = (-12).dp).rotate(-6f), color = S.c.red)

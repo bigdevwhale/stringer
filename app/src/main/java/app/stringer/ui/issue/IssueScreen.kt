@@ -182,10 +182,14 @@ class Capture {
 class Breaks {
     internal var page: LayoutCoordinates? = null
     internal val at = mutableMapOf<String, LayoutCoordinates>()
+    /** The lines of long texts (#20): where each line after the first begins, within its text. */
+    internal val lines = mutableMapOf<String, Pair<LayoutCoordinates, List<Float>>>()
 
     fun ys(): List<Int> {
         val p = page?.takeIf { it.isAttached } ?: return emptyList()
-        return at.values.filter { it.isAttached }.map { p.localPositionOf(it, Offset.Zero).y.roundToInt() }.distinct().sorted()
+        val blocks = at.values.filter { it.isAttached }.map { p.localPositionOf(it, Offset.Zero).y.roundToInt() }
+        val inText = lines.values.filter { it.first.isAttached }.flatMap { (c, tops) -> tops.map { p.localPositionOf(c, Offset(0f, it)).y.roundToInt() } }
+        return (blocks + inText).distinct().sorted()
     }
 }
 
@@ -228,11 +232,11 @@ fun Page(week: Long, home: Home, go: Go?, breaks: Breaks? = null) {
             Text(lead.caption, style = Headline, modifier = Modifier.fillMaxWidth().then(open(go, lead)))
             Spacer(Modifier.height(8.dp))
             if (lead.hasPhoto) {
-                Printed(lead.photo, Modifier.fillMaxWidth().aspectRatio(1.25f).then(open(go, lead)), width = 1000, cells = 120, press = lead.press)
+                Printed(lead.photo, Modifier.fillMaxWidth().aspectRatio(frame(lead.photo, 1.25f)).then(open(go, lead)), width = 1000, cells = 120, press = lead.press)
                 Spacer(Modifier.height(4.dp))
             }
             Byline(home, lead)
-            if (lead.article) Body(lead.body, Modifier.padding(top = 8.dp).then(open(go, lead)))
+            if (lead.article) Body(lead.body, Modifier.padding(top = 8.dp).then(open(go, lead)), breaks, "lead")
             Cut(breaks, "weather")
             WeatherBox(home, frames)
         }
@@ -248,7 +252,7 @@ fun Page(week: Long, home: Home, go: Go?, breaks: Breaks? = null) {
                     Thin()
                     Spacer(Modifier.height(10.dp))
                 }
-                Article(home, a, go)
+                Article(home, a, go, breaks)
             }
         }
 
@@ -261,9 +265,10 @@ fun Page(week: Long, home: Home, go: Go?, breaks: Breaks? = null) {
             RubricHead(T.rubric(c, r))
             inR.chunked(2).forEachIndexed { i, row ->
                 if (i > 0) Cut(breaks, "row-${row[0].id}")
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // a frame alone in its row takes the row: the photo on one side, its words on the other (#16)
+                if (row.size == 1) Single(home, row[0], go)
+                else Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { s -> Item(home, s, go, Modifier.weight(1f)) }
-                    if (row.size == 1) Ad(T.ads(c), (week + row[0].id).toInt(), Modifier.weight(1f))
                 }
             }
         }
@@ -291,38 +296,71 @@ fun Page(week: Long, home: Home, go: Go?, breaks: Breaks? = null) {
     }
 }
 
+/** The frame a photo prints in: the place's own, or the photo's when the correspondent cropped it (#12). */
+@Composable
+private fun frame(photo: String, own: Float): Float = app.stringer.data.Photos.frame(ctx(), photo, own)
+
 private fun open(go: Go?, s: Shot): Modifier = if (go != null) Modifier.clickable { go.shot(s.id) } else Modifier
 
 @Composable
 private fun Item(home: Home, s: Shot, go: Go?, modifier: Modifier) {
     Column(modifier.then(open(go, s))) {
-        Printed(s.photo, Modifier.fillMaxWidth().aspectRatio(0.85f), width = 520, cells = 70, press = s.press)
+        Printed(s.photo, Modifier.fillMaxWidth().aspectRatio(frame(s.photo, 0.85f)), width = 520, cells = 70, press = s.press)
         Spacer(Modifier.height(4.dp))
         Text(s.caption, style = SType.Caption.copy(fontSize = 12.5.sp, lineHeight = 16.sp), maxLines = 4)
         val task = home.task(s)
-        if (task.isNotEmpty()) Text(task, style = SType.Column.copy(fontSize = 10.sp, lineHeight = 13.sp, color = S.c.muted), maxLines = 2)
+        if (task.isNotEmpty() && !same(task, s.caption)) Text(task, style = SType.Column.copy(fontSize = 10.sp, lineHeight = 13.sp, color = S.c.muted), maxLines = 2)
+    }
+}
+
+/** A frame alone in its rubric's row (#16): across the page, the photo left and the caption beside it. */
+@Composable
+private fun Single(home: Home, s: Shot, go: Go?) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).then(open(go, s)), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Printed(s.photo, Modifier.weight(1f).aspectRatio(frame(s.photo, 0.85f)), width = 520, cells = 70, press = s.press)
+        Column(Modifier.weight(1f)) {
+            Text(s.caption, style = SType.Caption.copy(fontSize = 14.sp, lineHeight = 18.sp))
+            val task = home.task(s)
+            if (task.isNotEmpty() && !same(task, s.caption)) {
+                Spacer(Modifier.height(4.dp))
+                Text(task, style = SType.Column.copy(fontSize = 10.5.sp, lineHeight = 14.sp, color = S.c.muted))
+            }
+        }
     }
 }
 
 /** An article as set in the paper: headline, photo if any, byline, the text. */
 @Composable
-private fun Article(home: Home, s: Shot, go: Go?) {
+private fun Article(home: Home, s: Shot, go: Go?, breaks: Breaks? = null) {
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).then(open(go, s))) {
         Text(s.caption, style = Headline.copy(fontSize = 19.sp, lineHeight = 23.sp))
         Spacer(Modifier.height(6.dp))
         if (s.hasPhoto) {
-            Printed(s.photo, Modifier.fillMaxWidth().aspectRatio(1.5f), width = 1000, cells = 110, press = s.press)
+            Printed(s.photo, Modifier.fillMaxWidth().aspectRatio(frame(s.photo, 1.5f)), width = 1000, cells = 110, press = s.press)
             Spacer(Modifier.height(4.dp))
         }
         Byline(home, s)
-        Body(s.body, Modifier.padding(top = 6.dp))
+        Body(s.body, Modifier.padding(top = 6.dp), breaks, "a${s.id}")
     }
 }
 
+/** A caption left «as in the task» (#19): the task line under it would only say the same again. */
+private fun same(task: String, caption: String): Boolean {
+    fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    return norm(task) == norm(caption)
+}
+
+/**
+ * An article's text. With [breaks], the top of every line is a place a sheet or a card may be cut (#20), so a
+ * long article goes on to the next card between lines instead of through one.
+ */
 @Composable
-private fun Body(text: String, modifier: Modifier = Modifier) {
+private fun Body(text: String, modifier: Modifier = Modifier, breaks: Breaks? = null, key: String = "") {
+    var lines by remember { mutableStateOf<List<Float>>(emptyList()) }
+    val at = if (breaks != null) Modifier.onGloballyPositioned { breaks.lines[key] = it to lines } else Modifier
     Text(
-        text, modifier = modifier,
+        text, modifier = modifier.then(at),
+        onTextLayout = { r -> lines = (1 until r.lineCount).map { r.getLineTop(it) }; breaks?.lines?.get(key)?.let { (c, _) -> breaks.lines[key] = c to lines } },
         style = androidx.compose.ui.text.TextStyle(fontFamily = Serif, fontSize = 13.sp, lineHeight = 18.sp, color = S.c.print, textAlign = TextAlign.Justify),
     )
 }
@@ -334,7 +372,7 @@ private fun Byline(home: Home, s: Shot) {
     val task = home.task(s)
     val by = stringResource(if (s.article) R.string.text_by else R.string.photo_by, who)
     Text(
-        listOfNotNull(by, task.takeIf { it.isNotEmpty() }, T.rubric(c, s.rubricOf).takeIf { !s.article }).joinToString(" · "),
+        listOfNotNull(by, task.takeIf { it.isNotEmpty() && !same(it, s.caption) }, T.rubric(c, s.rubricOf).takeIf { !s.article }).joinToString(" · "),
         style = SType.Column.copy(fontSize = 10.5.sp, lineHeight = 14.sp, color = S.c.muted),
     )
 }
