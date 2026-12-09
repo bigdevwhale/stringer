@@ -104,6 +104,16 @@ class EditorTest {
         assertTrue(Case.DIGITS.done(shots, false))
     }
 
+    @Test
+    fun birdsOpenFiveAtATimeAndAreNeverSolved() {
+        assertEquals(5, Case.BIRDS.slots(true).size)
+        val four = (1..4).map { Shot(id = it.toLong(), case = "birds", slot = it.toString(), photo = "x", caption = "Ворона") }
+        assertEquals(5, Case.BIRDS.slots(true, four).size)
+        val five = four + Shot(id = 5, case = "birds", slot = "5", photo = "x", caption = "Сорока")
+        assertEquals(10, Case.BIRDS.slots(true, five).size)
+        assertTrue(!Case.BIRDS.done(five, true))
+    }
+
     /** A grey sky's tasks come under a grey sky, rain and after it; never in the sun or as usual. */
     @Test fun overcastTasksComeUnderGreySkies() {
         val grey = catalogue.assignments.filter { it.weather == Weather.OVERCAST }

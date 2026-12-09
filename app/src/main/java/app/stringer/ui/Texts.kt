@@ -107,6 +107,7 @@ object T {
             Case.DIGITS -> R.string.case_digits
             Case.DOORS -> R.string.case_doors
             Case.CATS -> R.string.case_cats
+            Case.BIRDS -> R.string.case_birds
         },
     )
 
@@ -116,6 +117,7 @@ object T {
             Case.DIGITS -> R.string.case_digits_b
             Case.DOORS -> R.string.case_doors_b
             Case.CATS -> R.string.case_cats_b
+            Case.BIRDS -> R.string.case_birds_b
         },
     )
 

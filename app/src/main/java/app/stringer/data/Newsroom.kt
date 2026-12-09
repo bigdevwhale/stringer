@@ -25,42 +25,57 @@ class Newsroom(private val context: Context, private val db: StringerDatabase, p
         return a
     }
 
-    /** An urgent flash for the evening light. Once a day at most. */
+    /**
+     * An urgent flash for the evening light, once a day at most. It comes on top of the walk's own
+     * telegram, in a hand of its own, so neither takes the other's place (#11).
+     */
     suspend fun flash(at: LocalDateTime = LocalDateTime.now(), random: Random = Random.Default): Assignment? {
         val s = settings.now()
         val day = LocalDate.now().toEpochDay()
         if (s.flashDay == day) return null
-        val a = Editor.pick(catalogue, dao.all(), s.skipped, Weather.code(s.telegram.weather), at, s.daily, random, eveningOnly = true) ?: return null
-        settings.update { it.copy(telegram = Telegram(a.id, System.currentTimeMillis(), it.telegram.weather, 0, flash = true), flashDay = day) }
+        val skipped = s.skipped + s.telegram.id
+        val a = Editor.pick(catalogue, dao.all(), skipped, Weather.code(s.telegram.weather), at, s.daily, random, eveningOnly = true) ?: return null
+        settings.update { it.copy(flashTg = Telegram(a.id, System.currentTimeMillis(), it.telegram.weather, 0, flash = true), flashDay = day) }
         return a
     }
 
-    /** One swap per telegram: the editor grumbles and sends another. */
-    suspend fun swap(at: LocalDateTime = LocalDateTime.now(), random: Random = Random.Default): Assignment? {
+    private fun Settings.hand(flash: Boolean) = if (flash) flashTg else telegram
+    private fun Settings.hand(flash: Boolean, t: Telegram) = if (flash) copy(flashTg = t) else copy(telegram = t)
+
+    /** One swap per telegram: the editor grumbles and sends another. [flash] for the evening's. */
+    suspend fun swap(flash: Boolean = false, at: LocalDateTime = LocalDateTime.now(), random: Random = Random.Default): Assignment? {
         val s = settings.now()
-        val t = s.telegram
+        val t = s.hand(flash)
         if (!t.open || t.swaps >= SWAPS) return null
         val skipped = s.skipped + t.id
-        val a = Editor.pick(catalogue, dao.all(), skipped, Weather.code(t.weather), at, s.daily, random, eveningOnly = t.flash) ?: return null
-        settings.update { it.copy(telegram = t.copy(id = a.id, swaps = t.swaps + 1), skipped = skipped) }
+        val other = s.hand(!flash).id
+        val a = Editor.pick(catalogue, dao.all(), skipped + other, Weather.code(t.weather), at, s.daily, random, eveningOnly = t.flash) ?: return null
+        settings.update { it.hand(flash, t.copy(id = a.id, swaps = t.swaps + 1)).copy(skipped = skipped) }
         return a
     }
 
     /** Back home without a frame: the telegram is put away, no harm done. */
-    suspend fun dismiss() = settings.update { it.copy(telegram = Telegram()) }
+    suspend fun dismiss(flash: Boolean = false) = settings.update { it.hand(flash, Telegram(flash = flash)) }
 
     /** A frame for the telegram in hand goes to the paper, and the telegram is closed. */
-    suspend fun file(photo: String, caption: String, fallback: Boolean): Long {
+    suspend fun file(photo: String, caption: String, fallback: Boolean, flash: Boolean = false): Long {
         val s = settings.now()
-        val a = catalogue[s.telegram.id]
+        val t = s.hand(flash)
+        val a = catalogue[t.id]
         val id = dao.insert(
             Shot(
                 assignment = a?.id.orEmpty(), rubric = (a?.rubric ?: Rubric.READERS).name, photo = photo,
-                caption = caption.trim(), fallback = fallback, weather = s.telegram.weather,
+                caption = caption.trim(), fallback = fallback, weather = t.weather,
             ),
         )
-        settings.update { it.copy(telegram = Telegram()) }
+        settings.update { it.hand(flash, Telegram(flash = flash)) }
         return id
+    }
+
+    /** The frame moved to another rubric, when the editor's didn't fit what was shot (#18). */
+    suspend fun rubric(id: Long, r: Rubric) {
+        val s = dao.get(id) ?: return
+        dao.update(s.copy(rubric = r.name))
     }
 
     /** A letter to the editor: any frame, no telegram needed. */

@@ -22,6 +22,15 @@ import app.stringer.BuildConfig
 import app.stringer.R
 import app.stringer.container
 import app.stringer.data.Press
+import app.stringer.data.Design
+import app.stringer.data.Gallery
+import app.stringer.ui.components.Chip
+import app.stringer.ui.components.Toggle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import app.stringer.ui.Go
 import app.stringer.ui.Home
 import app.stringer.ui.Language
@@ -34,12 +43,17 @@ import app.stringer.ui.ctx
 import app.stringer.ui.onboarding.PaperChoice
 import app.stringer.ui.theme.SType
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(home: Home, go: Go) {
     val c = ctx()
     var paper by remember { mutableStateOf(home.settings.paper) }
     var name by remember { mutableStateOf(home.settings.name) }
     var lang by remember { mutableStateOf(Language.current()) }
+    // Android 9 asks before frames go into the gallery (#9)
+    val askStorage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) c.container.write { settings.update { it.copy(gallery = true) } }
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(stringResource(R.string.settings), go::back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp)) {
@@ -54,13 +68,38 @@ fun SettingsScreen(home: Home, go: Go) {
             SectionTitle(stringResource(R.string.paper_kind))
             PaperChoice(home.settings.daily) { d -> c.container.write { settings.update { it.copy(daily = d) } } }
             SectionTitle(stringResource(R.string.press))
+            // five presses, from the coarse dots to the photo as shot (#17)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Press.entries.forEach { p ->
+                    Chip(stringResource(pressName(p)), home.settings.press == p) { c.container.write { settings.update { it.copy(press = p) } } }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(pressHint(home.settings.press)), style = SType.Small)
+            // the dots' size, for the presses that print with dots (#15)
+            if (home.settings.press.dots) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.screen), style = SType.Small)
+                Spacer(Modifier.height(4.dp))
+                Segmented(
+                    listOf(0, 1, 2), home.settings.screen,
+                    { stringResource(when (it) { 0 -> R.string.screen_coarse; 1 -> R.string.screen_medium; else -> R.string.screen_fine }) },
+                    { n -> c.container.write { settings.update { it.copy(screen = n) } } },
+                )
+            }
+            SectionTitle(stringResource(R.string.design))
             Segmented(
-                Press.entries.toList(), home.settings.press,
-                { stringResource(when (it) { Press.MONO -> R.string.press_mono; Press.COLOUR -> R.string.press_colour; Press.PHOTO -> R.string.press_photo }) },
-                { p -> c.container.write { settings.update { it.copy(press = p) } } },
+                Design.entries.toList(), home.settings.design,
+                { stringResource(when (it) { Design.CLASSIC -> R.string.design_classic; Design.EVENING -> R.string.design_evening; Design.OLD -> R.string.design_old }) },
+                { d -> c.container.write { settings.update { it.copy(design = d) } } },
             )
             Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.press_hint), style = SType.Small)
+            Text(stringResource(R.string.design_hint), style = SType.Small)
+            SectionTitle(stringResource(R.string.photos))
+            Toggle(stringResource(R.string.gallery_on), stringResource(R.string.gallery_on_sub), home.settings.gallery) { on ->
+                if (on && Gallery.needsPermission && !granted(c)) askStorage.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                else c.container.write { settings.update { it.copy(gallery = on) } }
+            }
             SectionTitle(stringResource(R.string.language))
             Segmented(
                 listOf(Language.SYSTEM, Language.EN, Language.RU), lang,
@@ -79,3 +118,23 @@ fun SettingsScreen(home: Home, go: Go) {
         }
     }
 }
+
+private fun pressName(p: Press) = when (p) {
+    Press.MONO -> R.string.press_mono
+    Press.COLOUR -> R.string.press_colour
+    Press.TONE -> R.string.press_tone
+    Press.FADED -> R.string.press_faded
+    Press.PHOTO -> R.string.press_photo
+}
+
+private fun pressHint(p: Press) = when (p) {
+    Press.MONO -> R.string.press_mono_hint
+    Press.COLOUR -> R.string.press_colour_hint
+    Press.TONE -> R.string.press_tone_hint
+    Press.FADED -> R.string.press_faded_hint
+    Press.PHOTO -> R.string.press_photo_hint
+}
+
+/** Storage written to freely (Android 10 on), or the permission already given. */
+internal fun granted(c: android.content.Context) = !Gallery.needsPermission ||
+    androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED

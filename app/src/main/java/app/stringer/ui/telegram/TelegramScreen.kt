@@ -51,17 +51,18 @@ import kotlinx.coroutines.withContext
 
 /** The telegram itself: the task on tape, the fallback, and the way out to the camera. */
 @Composable
-fun TelegramScreen(home: Home, go: Go) {
+fun TelegramScreen(home: Home, go: Go, flash: Boolean = false) {
     val c = ctx()
     val scope = rememberCoroutineScope()
-    val a = home.telegram
+    val a = home.hand(flash)
     // Closed elsewhere (filed or put away): nothing to show here.
     LaunchedEffect(a == null) { if (a == null) go.desk() }
     if (a == null) return
-    val t = home.settings.telegram
+    val t = home.handTg(flash)
+    val mode = if (flash) "flash" else "tg"
     var grumble by rememberSaveable { mutableStateOf<String?>(null) }
-    val camera = rememberCamera { go.develop(it, "tg") }
-    val gallery = rememberGallery { go.develop(it, "tg") }
+    val camera = rememberCamera { go.develop(it, mode) }
+    val gallery = rememberGallery { go.develop(it, mode) }
     val stop = stringResource(R.string.stop)
     val fallback = home.catalogue.fallback(a.thing)
 
@@ -96,14 +97,14 @@ fun TelegramScreen(home: Home, go: Go) {
                 SoftButton(
                     stringResource(R.string.swap), {
                         scope.launch {
-                            val ok = withContext(Dispatchers.Default) { c.container.newsroom.swap() } != null
+                            val ok = withContext(Dispatchers.Default) { c.container.newsroom.swap(flash) } != null
                             if (ok) grumble = inflect(c.resources.getStringArray(R.array.remark_swap).random(), home.feminine)
                         }
                     },
                     Modifier.weight(1f), icon = Icons.Rounded.SwapHoriz, enabled = t.swaps < Newsroom.SWAPS,
                 )
                 Spacer(Modifier.width(10.dp))
-                SoftButton(stringResource(R.string.put_away), { c.container.write { newsroom.dismiss() }; go.desk() }, Modifier.weight(1f))
+                SoftButton(stringResource(R.string.put_away), { c.container.write { newsroom.dismiss(flash) }; go.desk() }, Modifier.weight(1f))
             }
             Spacer(Modifier.height(16.dp))
             Text(stringResource(R.string.tg_hint), style = SType.Muted)

@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.stringer.R
+import app.stringer.container
 import app.stringer.data.Photos
 import app.stringer.ui.ctx
 import app.stringer.ui.theme.S
@@ -45,7 +46,12 @@ fun rememberCamera(onShot: (String) -> Unit): () -> Unit {
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val name = pending
         pending = null
-        if (ok && name != null && Photos.file(c, name).length() > 0) onShot(name) else Photos.delete(c, name)
+        if (ok && name != null && Photos.file(c, name).length() > 0) {
+            // a copy for the phone's gallery too, when the correspondent wants one (#9)
+            val f = Photos.file(c, name)
+            c.container.write { if (settings.now().gallery) app.stringer.data.Gallery.save(c, f, "Stringer-${System.currentTimeMillis()}.jpg") }
+            onShot(name)
+        } else Photos.delete(c, name)
     }
     return {
         val f = Photos.fresh(c)

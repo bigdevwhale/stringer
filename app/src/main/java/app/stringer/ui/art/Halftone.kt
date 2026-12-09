@@ -69,7 +69,7 @@ object Halftone {
      * little contrast pushed in first, as newsprint swallows the mid-greys. In [colour] the photo is
      * separated into cyan, magenta, yellow and black, each plate screened at its own angle.
      */
-    fun screen(src: Bitmap, width: Int, cells: Int, paper: Int, ink: Int, colour: Boolean = false): Bitmap {
+    fun screen(src: Bitmap, width: Int, cells: Int, paper: Int, ink: Int, colour: Boolean = false, soft: Boolean = false): Bitmap {
         val height = src.height * width / src.width
         val small = Bitmap.createScaledBitmap(src, cells * 2, (cells * 2f * src.height / src.width).toInt().coerceAtLeast(2), true)
         val px = IntArray(small.width * small.height)
@@ -80,7 +80,7 @@ object Halftone {
             val canvas = Canvas(out)
             canvas.drawColor(paper)
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink }
-            dots(canvas, p, width, height, step, 45.0, small, px) { r, g, b -> grey(r, g, b) }
+            dots(canvas, p, width, height, step, 45.0, small, px) { r, g, b -> grey(r, g, b, soft) }
             return out
         }
 
@@ -145,10 +145,67 @@ object Halftone {
         }
     }
 
-    private fun grey(r: Float, g: Float, b: Float): Float {
+    /** How much ink a cell takes. A finer screen pushes the contrast less: it has the dots to show the greys (#15). */
+    private fun grey(r: Float, g: Float, b: Float, soft: Boolean = false): Float {
         val lum = 0.299f * r + 0.587f * g + 0.114f * b
-        return ((1f - lum).pow(1.4f) * 1.08f).coerceIn(0f, 1f)
+        return if (soft) ((1f - lum).pow(1.15f)).coerceIn(0f, 1f) else ((1f - lum).pow(1.4f) * 1.08f).coerceIn(0f, 1f)
     }
+
+    /**
+     * Printed without dots (#17): in [colour] the photo keeps its own colours, a little faded, laid on
+     * the newsprint as ink is; otherwise it is set in the paper's ink, from the newsprint for white to
+     * the ink for black. A light grain of the paper over both.
+     */
+    fun tone(src: Bitmap, width: Int, paper: Int, ink: Int, colour: Boolean): Bitmap {
+        val height = (src.height.toLong() * width / src.width).toInt().coerceAtLeast(1)
+        val b = Bitmap.createScaledBitmap(src, width, height, true)
+        val px = IntArray(width * height)
+        b.getPixels(px, 0, width, 0, 0, width, height)
+        val pr = (paper shr 16) and 255; val pg = (paper shr 8) and 255; val pb = paper and 255
+        val ir = (ink shr 16) and 255; val ig = (ink shr 8) and 255; val ib = ink and 255
+        val rnd = java.util.Random(width * 31L + height)
+        for (i in px.indices) {
+            val c = px[i]
+            var r = ((c shr 16) and 255) / 255f; var g = ((c shr 8) and 255) / 255f; var bl = (c and 255) / 255f
+            val lum = 0.299f * r + 0.587f * g + 0.114f * bl
+            val n = (rnd.nextGaussian() * 0.035).toFloat()
+            if (colour) {
+                // a little of the colour lost to the paper, the blacks only as deep as the ink
+                r = r * 0.82f + lum * 0.18f; g = g * 0.82f + lum * 0.18f; bl = bl * 0.82f + lum * 0.18f
+                fun ch(v: Float, p: Int, k: Int) = ((k + (p - k) * (v + n).coerceIn(0f, 1f))).toInt().coerceIn(0, 255)
+                px[i] = (255 shl 24) or (ch(r, pr, ir) shl 16) or (ch(g, pg, ig) shl 8) or ch(bl, pb, ib)
+            } else {
+                val v = (lum.pow(1.1f) + n).coerceIn(0f, 1f)
+                fun ch(p: Int, k: Int) = (k + (p - k) * v).toInt().coerceIn(0, 255)
+                px[i] = (255 shl 24) or (ch(pr, ir) shl 16) or (ch(pg, ig) shl 8) or ch(pb, ib)
+            }
+        }
+        val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        out.setPixels(px, 0, width, 0, 0, width, height)
+        return out
+    }
+
+    /** The photo in its own colours with a light film grain over it (#14). */
+    fun grain(src: Bitmap, width: Int): Bitmap {
+        val w = minOf(width, src.width)
+        val height = (src.height.toLong() * w / src.width).toInt().coerceAtLeast(1)
+        val b = Bitmap.createScaledBitmap(src, w, height, true)
+        val px = IntArray(w * height)
+        b.getPixels(px, 0, w, 0, 0, w, height)
+        val rnd = java.util.Random(w * 17L + height)
+        for (i in px.indices) {
+            val c = px[i]
+            val n = (rnd.nextGaussian() * 11).toInt()
+            fun ch(v: Int) = (v + n).coerceIn(0, 255)
+            px[i] = (255 shl 24) or (ch((c shr 16) and 255) shl 16) or (ch((c shr 8) and 255) shl 8) or ch(c and 255)
+        }
+        val out = Bitmap.createBitmap(w, height, Bitmap.Config.ARGB_8888)
+        out.setPixels(px, 0, w, 0, 0, w, height)
+        return out
+    }
+
+    /** How much finer than the place's own the screen is set (#15): coarse, finer, finest. */
+    fun fineness(screen: Int): Float = when (screen) { 0 -> 1f; 1 -> 1.6f; else -> 2.3f }
 
     /** The four plates of a colour press, at their usual screen angles, so the dots make rosettes, not moiré. */
     private enum class Plate(val angle: Double, val ink: Int) {
@@ -163,14 +220,20 @@ object Halftone {
         }
     }
 
-    /** A cached screened copy of a photo. */
-    fun cached(c: Context, name: String, width: Int, cells: Int, paper: Int, ink: Int, colour: Boolean = false): Bitmap? {
+    /** A cached printed copy of a photo, as [press] prints it on [paper] in [ink]; [screen] sets the dots' fineness. */
+    fun cached(c: Context, name: String, width: Int, cells: Int, paper: Int, ink: Int, press: Press = Press.MONO, screen: Int = 0): Bitmap? {
         if (name.isEmpty()) return null
         val dir = File(c.cacheDir, "halftone").apply { mkdirs() }
-        val f = File(dir, "$name-$width-$cells${if (colour) "-cmyk" else ""}.png")
+        val n = if (press.dots) (cells * fineness(screen)).toInt() else 0
+        // the paper and the ink in the name too: another design of the paper prints afresh (#17)
+        val f = File(dir, "$name-$width-$n-${press.name.lowercase()}-${Integer.toHexString(paper)}-${Integer.toHexString(ink)}.png")
         if (f.exists()) BitmapFactory.decodeFile(f.path)?.let { return it }
         val src = decode(c, name, maxOf(width, 600)) ?: return null
-        val out = screen(src, width, cells, paper, ink, colour)
+        val out = when (press) {
+            Press.TONE, Press.FADED -> tone(src, width, paper, ink, press == Press.FADED)
+            Press.PHOTO -> grain(src, width)
+            else -> screen(src, width, n, paper, ink, press == Press.COLOUR, soft = screen > 0)
+        }
         runCatching { f.outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         return out
     }
@@ -178,6 +241,9 @@ object Halftone {
 
 /** How the press prints, from the settings; read by every [Printed]. */
 val LocalPress = staticCompositionLocalOf { Press.MONO }
+
+/** The screen's fineness from the settings (#15): 0 coarse, 1 finer, 2 finest. */
+val LocalScreen = staticCompositionLocalOf { 1 }
 
 /** How this frame prints: as shot if it was set to go in plain, otherwise as the press does. */
 val Shot.press: Press @Composable get() = if (plain) Press.PHOTO else LocalPress.current
@@ -191,14 +257,27 @@ fun Printed(photo: String, modifier: Modifier = Modifier, width: Int = 900, cell
     val c = ctx()
     val paper = S.c.newsprint.toArgb()
     val ink = S.c.print.toArgb()
-    val image by produceState<ImageBitmap?>(null, photo, width, cells, press) {
+    val screen = LocalScreen.current
+    val image by produceState<ImageBitmap?>(null, photo, width, cells, press, paper, ink, screen) {
         value = withContext(Dispatchers.IO) {
             if (press == Press.PHOTO) Halftone.decode(c, photo, width)?.asImageBitmap()
-            else Halftone.cached(c, photo, width, cells, paper, ink, press == Press.COLOUR)?.asImageBitmap()
+            else Halftone.cached(c, photo, width, cells, paper, ink, press, screen)?.asImageBitmap()
         }
     }
     Box(modifier.background(S.c.surface2)) {
         image?.let { Image(it, null, Modifier.matchParentSize(), contentScale = if (crop) ContentScale.Crop else ContentScale.Fit) }
+    }
+}
+
+/** The photo in its own colours with a light grain (#14): the investigations' colour look. */
+@Composable
+fun Grained(photo: String, modifier: Modifier = Modifier, width: Int = 400) {
+    val c = ctx()
+    val image by produceState<ImageBitmap?>(null, photo, width) {
+        value = withContext(Dispatchers.IO) { Halftone.cached(c, photo, width, 0, 0, 0, Press.PHOTO)?.asImageBitmap() }
+    }
+    Box(modifier.background(S.c.surface2)) {
+        image?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
     }
 }
 

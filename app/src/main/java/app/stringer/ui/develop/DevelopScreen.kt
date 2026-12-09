@@ -71,14 +71,15 @@ fun DevelopScreen(photo: String, mode: String, case: String, slot: String, home:
     val c = ctx()
     val scope = rememberCoroutineScope()
     var current by rememberSaveable { mutableStateOf(photo) }
-    var caption by rememberSaveable { mutableStateOf("") }
+    // a frame taking the place of one already in the slot keeps its caption: a bird keeps its name (#13)
+    var caption by rememberSaveable { mutableStateOf(Case.of(case)?.takeIf { mode == "case" }?.let { home.case(it)[slot]?.caption }.orEmpty()) }
     var fallback by rememberSaveable { mutableStateOf(false) }
     var printed by rememberSaveable { mutableStateOf(true) }
     var busy by rememberSaveable { mutableStateOf(false) }
     val retake = rememberPhoto { name -> Photos.delete(c, current); current = name }
     var cropping by rememberSaveable { mutableStateOf(false) }
     if (cropping) CropDialog(current, { cropping = false }) { name -> Photos.delete(c, current); current = name; cropping = false }
-    val a = home.telegram.takeIf { mode == "tg" }
+    val a = home.hand(mode == "flash").takeIf { mode == "tg" || mode == "flash" }
     val k = Case.of(case).takeIf { mode == "case" }
     val task = when {
         a != null -> a.text(home.ru, home.feminine)
@@ -119,7 +120,7 @@ fun DevelopScreen(photo: String, mode: String, case: String, slot: String, home:
                 }
                 Spacer(Modifier.height(16.dp))
             }
-            Field(caption, { caption = it.take(140) }, stringResource(R.string.caption), singleLine = false, minLines = 2, style = SType.Caption.copy(fontSize = 17.sp))
+            Field(caption, { caption = it.take(140) }, stringResource(if (k == Case.BIRDS) R.string.bird_name else R.string.caption), singleLine = false, minLines = 2, style = SType.Caption.copy(fontSize = 17.sp))
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.caption_hint), style = SType.Small, modifier = Modifier.weight(1f))
@@ -134,7 +135,7 @@ fun DevelopScreen(photo: String, mode: String, case: String, slot: String, home:
                         val n = c.container.newsroom
                         val id = withContext(Dispatchers.Default) {
                             when (mode) {
-                                "tg" -> n.file(current, caption, fallback)
+                                "tg", "flash" -> n.file(current, caption, fallback, mode == "flash")
                                 "case" -> n.fileCase(case, slot, current, caption)
                                 else -> n.letter(current, caption)
                             }

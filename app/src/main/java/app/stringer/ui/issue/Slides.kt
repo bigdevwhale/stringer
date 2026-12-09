@@ -52,6 +52,7 @@ import app.stringer.ui.theme.S
 import app.stringer.ui.theme.SType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.io.File
 
 /**
@@ -88,11 +89,18 @@ object Slides {
         val canvas = Canvas(card)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         val many = cuts.size > 2
+        val total = cuts.size - 1
+        // the page's number under it, on the table, so the cards can be told apart and put in order (#10)
+        val folio = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF5F584C.toInt(); textSize = MARGIN * 0.62f; textAlign = Paint.Align.CENTER
+            typeface = runCatching { androidx.core.content.res.ResourcesCompat.getFont(c, R.font.pt_serif_italic) }.getOrNull()
+        }
         return try {
-            (0 until cuts.size - 1).map { i ->
+            (0 until total).map { i ->
                 canvas.drawColor(TABLE)
                 val area = RectF(MARGIN, MARGIN, W - MARGIN, H - MARGIN)
                 Printer.sheet(canvas, area, src, edge, paper, rule, lead, width, cuts[i], cuts[i + 1], i > 0, paint)
+                if (many) canvas.drawText(c.getString(R.string.page_of, i + 1, total), W / 2f, H - MARGIN * 0.3f, folio)
                 // Feeds sort shared files by name: the number keeps the cards in the paper's order.
                 val f = File(dir, if (many) "issue-$number-${(i + 1).toString().padStart(2, '0')}.jpg" else "issue-$number.jpg")
                 f.outputStream().use { card.compress(Bitmap.CompressFormat.JPEG, 95, it) }
@@ -129,7 +137,17 @@ object Slides {
  * at the side, then sent on with «Share».
  */
 @Composable
-fun SlidesPreview(files: List<File>, onDismiss: () -> Unit, onShare: () -> Unit) {
+fun SlidesPreview(files: List<File>, onDismiss: () -> Unit, number: Int = 0, onShare: () -> Unit) {
+    val c = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    /** Every page into the phone's gallery, numbered, to post one at a time (#10). */
+    fun keep() = scope.launch {
+        val n = withContext(Dispatchers.IO) {
+            files.withIndex().count { (i, f) -> app.stringer.data.Gallery.save(c, f, "Stringer-$number-${(i + 1).toString().padStart(2, '0')}.jpg") }
+        }
+        Toast.makeText(c, if (n == files.size) c.resources.getQuantityString(R.plurals.pages_saved, n, n) else c.getString(R.string.pages_not_saved), Toast.LENGTH_LONG).show()
+    }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) keep() }
     // Half size is plenty for a phone's screen, and keeps ten cards light.
     val cards by produceState<List<ImageBitmap>?>(null, files) {
         value = withContext(Dispatchers.IO) {
@@ -166,8 +184,12 @@ fun SlidesPreview(files: List<File>, onDismiss: () -> Unit, onShare: () -> Unit)
             Row(Modifier.padding(horizontal = 20.dp)) {
                 SoftButton(stringResource(R.string.cancel), onDismiss, Modifier.weight(1f).align(Alignment.CenterVertically))
                 Spacer(Modifier.width(10.dp))
-                PrimaryButton(stringResource(R.string.share), onShare, Modifier.weight(1f))
+                SoftButton(stringResource(R.string.save_pages), {
+                    if (app.stringer.ui.settings.granted(c)) keep() else ask.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                }, Modifier.weight(1f).align(Alignment.CenterVertically))
             }
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton(stringResource(R.string.share), onShare, Modifier.fillMaxWidth().padding(horizontal = 20.dp))
         }
     }
 }

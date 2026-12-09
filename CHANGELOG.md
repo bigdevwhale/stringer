@@ -6,6 +6,26 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.6.0] - 2026-12-09
+
+### Added
+- **Gentler presses (#15, #17):** a coarse, medium or fine screen, and two presses without dots – Tone and Newsprint colour.
+- **Paper designs (#17):** Classic, Evening (red masthead and rules) and Bound volume (yellowed paper, brown ink).
+- **Birds of the district (#13):** a new investigation, five named birds at a time; a better frame replaces the old one.
+- **Investigations in colour (#14),** with a light grain.
+- **Pages to the gallery (#10):** the cards are numbered and saved page by page; frames taken through the app can go to the gallery too (#9).
+
+### Changed
+- **The evening flash comes on top of the day's telegram (#11),** not in its place.
+- **A frame's rubric can be changed (#18)** when the editor's didn't fit what was shot.
+
+<!-- tg
+Растр стал мягче: можно выбрать крупный, средний или мелкий, а также новые фильтры без точек – «Тон» и «Газетный цвет».
+Три оформления газеты: «Классика», «Вечёрка» и «Подшивка». Рубрику кадра теперь можно сменить.
+Новое расследование «Птицы района», а все расследования можно смотреть в цвете.
+Молния приходит в дополнение к заданию дня. Страницы номера пронумерованы и сохраняются в галерею, снимки тоже можно сохранять туда.
+-->
+
 ## [1.5.0] - 2026-11-29
 
 ### Fixed

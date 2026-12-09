@@ -26,12 +26,27 @@ data class Telegram(
     val open: Boolean get() = id.isNotEmpty()
 }
 
-/** The press: black dots on newsprint, a four-colour screen, or the photo printed as it was shot. */
+/**
+ * The press: black dots on newsprint, a four-colour screen, the photo in the paper's ink without dots
+ * ([TONE]), in its own colours on newsprint ([FADED]), or printed as it was shot (#17).
+ */
 enum class Press {
-    MONO, COLOUR, PHOTO;
+    MONO, COLOUR, TONE, FADED, PHOTO;
+
+    /** Printed with a screen of dots, whose size the correspondent chooses (#15). */
+    val dots: Boolean get() = this == MONO || this == COLOUR
 
     companion object {
         fun of(s: String?) = entries.firstOrNull { it.name == s } ?: MONO
+    }
+}
+
+/** The look of the paper (#17): its newsprint, its ink, and the colour of its masthead and rules. */
+enum class Design {
+    CLASSIC, EVENING, OLD;
+
+    companion object {
+        fun of(s: String?) = entries.firstOrNull { it.name == s } ?: CLASSIC
     }
 }
 
@@ -48,6 +63,15 @@ data class Settings(
     /** How the photos go into print: the black screen, four colour plates, or as shot. */
     val press: Press = Press.MONO,
     val telegram: Telegram = Telegram(),
+    /** The evening flash in hand: sent on top of the walk's own telegram, not instead of it (#11). */
+    val flashTg: Telegram = Telegram(flash = true),
+    /** The screen's dots: 0 coarse, as a district paper's, 1 finer, 2 finest (#15). */
+    val screen: Int = 1,
+    val design: Design = Design.CLASSIC,
+    /** Investigations shown in colour, with a little grain, instead of as printed (#14). */
+    val casesColour: Boolean = false,
+    /** Frames taken through the app go to the phone's gallery too (#9). */
+    val gallery: Boolean = false,
     /** Assignments swapped away lately, kept out of the next few telegrams. */
     val skipped: List<String> = emptyList(),
     /** The day (since the epoch) an evening flash was last sent. */
@@ -73,6 +97,17 @@ class SettingsStore(context: Context) {
             swaps = this[TG_SWAPS] ?: 0,
             flash = this[TG_FLASH] ?: false,
         ),
+        flashTg = Telegram(
+            id = this[FL_ID] ?: "",
+            at = this[FL_AT] ?: 0,
+            weather = this[FL_WEATHER] ?: "",
+            swaps = this[FL_SWAPS] ?: 0,
+            flash = true,
+        ),
+        screen = this[SCREEN] ?: 1,
+        design = Design.of(this[DESIGN]),
+        casesColour = this[CASES_COLOUR] ?: false,
+        gallery = this[GALLERY] ?: false,
         skipped = (this[SKIPPED] ?: "").split(',').filter { it.isNotBlank() },
         flashDay = this[FLASH_DAY] ?: 0,
     )
@@ -93,6 +128,14 @@ class SettingsStore(context: Context) {
             it[TG_WEATHER] = s.telegram.weather
             it[TG_SWAPS] = s.telegram.swaps
             it[TG_FLASH] = s.telegram.flash
+            it[FL_ID] = s.flashTg.id
+            it[FL_AT] = s.flashTg.at
+            it[FL_WEATHER] = s.flashTg.weather
+            it[FL_SWAPS] = s.flashTg.swaps
+            it[SCREEN] = s.screen
+            it[DESIGN] = s.design.name
+            it[CASES_COLOUR] = s.casesColour
+            it[GALLERY] = s.gallery
             it[SKIPPED] = s.skipped.takeLast(40).joinToString(",")
             it[FLASH_DAY] = s.flashDay
         }
@@ -110,6 +153,14 @@ class SettingsStore(context: Context) {
         val TG_WEATHER = stringPreferencesKey("tg_weather")
         val TG_SWAPS = intPreferencesKey("tg_swaps")
         val TG_FLASH = booleanPreferencesKey("tg_flash")
+        val FL_ID = stringPreferencesKey("fl_id")
+        val FL_AT = longPreferencesKey("fl_at")
+        val FL_WEATHER = stringPreferencesKey("fl_weather")
+        val FL_SWAPS = intPreferencesKey("fl_swaps")
+        val SCREEN = intPreferencesKey("screen")
+        val DESIGN = stringPreferencesKey("design")
+        val CASES_COLOUR = booleanPreferencesKey("cases_colour")
+        val GALLERY = booleanPreferencesKey("gallery")
         val SKIPPED = stringPreferencesKey("skipped")
         val FLASH_DAY = longPreferencesKey("flash_day")
     }

@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.stringer.R
+import app.stringer.container
 import app.stringer.domain.Case
 import app.stringer.ui.Go
 import app.stringer.ui.Home
@@ -60,24 +61,26 @@ fun CasesScreen(home: Home, go: Go) {
             Text(stringResource(R.string.cases_intro), style = SType.Sub)
             Spacer(Modifier.height(16.dp))
             Case.entries.forEach { k ->
-                val slots = k.slots(home.ru)
+                val slots = k.slots(home.ru, home.shots)
                 val filed = home.case(k)
                 val n = slots.count { it in filed }
+                // the birds grow by five: their bar shows the five now open
+                val (have, of) = if (k.open) (n - (slots.size - Case.BATCH)) to Case.BATCH else n to slots.size
                 SCard(Modifier.padding(bottom = 12.dp), onClick = { go.case(k) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(T.case(c, k), style = SType.Title)
                             Text(T.caseBrief(c, k), style = SType.Muted)
                         }
-                        if (n == slots.size) Stamp(stringResource(R.string.solved), Modifier.rotate(-12f), size = 70.dp)
+                        if (!k.open && n == slots.size) Stamp(stringResource(R.string.solved), Modifier.rotate(-12f), size = 70.dp)
                     }
                     Spacer(Modifier.height(10.dp))
                     LinearProgressIndicator(
-                        progress = { n / slots.size.toFloat() }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(S.RSm),
+                        progress = { have / of.toFloat() }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(S.RSm),
                         color = S.c.print, trackColor = S.c.surface2, drawStopIndicator = {},
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(stringResource(R.string.case_progress, n, slots.size), style = SType.Small)
+                    Text(if (k.open) T.plural(c, R.plurals.birds, n) else stringResource(R.string.case_progress, n, slots.size), style = SType.Small)
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -91,9 +94,10 @@ fun CaseScreen(k: Case, home: Home, go: Go) {
     val c = ctx()
     var slot by rememberSaveable { mutableStateOf("") }
     val photo = rememberPhoto { go.develop(it, "case", k.key, slot) }
-    val slots = k.slots(home.ru)
+    val slots = k.slots(home.ru, home.shots)
     val filed = home.case(k)
-    val done = slots.all { it in filed }
+    val done = !k.open && slots.all { it in filed }
+    val colour = home.settings.casesColour
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(T.case(c, k), go::back)
@@ -101,18 +105,24 @@ fun CaseScreen(k: Case, home: Home, go: Go) {
             Text(T.caseBrief(c, k), style = SType.Sub, modifier = Modifier.padding(horizontal = 4.dp))
             Spacer(Modifier.height(6.dp))
             Text(
-                if (done) stringResource(R.string.case_done) else stringResource(R.string.case_hint),
+                if (done) stringResource(R.string.case_done) else stringResource(if (k.open) R.string.case_birds_hint else R.string.case_hint),
                 style = if (done) SType.Pencil else SType.Muted, modifier = Modifier.padding(horizontal = 4.dp),
             )
+            Spacer(Modifier.height(10.dp))
+            // as the paper prints them, or in their own colours with a little grain (#14)
+            app.stringer.ui.components.Segmented(listOf(false, true), colour, { stringResource(if (it) R.string.cases_colour else R.string.as_printed) }, { on ->
+                c.container.write { settings.update { it.copy(casesColour = on) } }
+            })
             Spacer(Modifier.height(14.dp))
-            val cols = if (k == Case.ALPHABET) 5 else 4
+            val cols = when (k) { Case.ALPHABET -> 5; Case.BIRDS -> 3; else -> 4 }
             slots.chunked(cols).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { s ->
                         val shot = filed[s]
+                        Column(Modifier.weight(1f)) {
                         Box(
                             Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .aspectRatio(0.82f)
                                 .clip(S.RSm)
                                 .background(if (shot == null) S.c.surface else S.c.surface2)
@@ -123,7 +133,8 @@ fun CaseScreen(k: Case, home: Home, go: Go) {
                             contentAlignment = Alignment.Center,
                         ) {
                             if (shot != null) {
-                                Printed(shot.photo, Modifier.fillMaxSize(), width = 260, cells = 44, press = shot.press)
+                                if (colour) app.stringer.ui.art.Grained(shot.photo, Modifier.fillMaxSize(), width = 360)
+                                else Printed(shot.photo, Modifier.fillMaxSize(), width = 260, cells = 44, press = shot.press)
                                 Text(
                                     s, style = SType.Strong.copy(fontFamily = Serif, fontSize = 15.sp, color = S.c.onRed),
                                     modifier = Modifier.align(Alignment.BottomStart).offset(4.dp, (-3).dp).background(S.c.print.copy(alpha = 0.78f)).padding(horizontal = 5.dp),
@@ -131,6 +142,9 @@ fun CaseScreen(k: Case, home: Home, go: Go) {
                             } else {
                                 Text(s, style = SType.Mast.copy(fontFamily = if (k == Case.ALPHABET || k == Case.DIGITS) Masthead else Serif, fontSize = 30.sp, color = S.c.faint, textAlign = TextAlign.Center))
                             }
+                        }
+                        // a bird goes by its name, as a birdwatcher's list does (#13)
+                        if (k.open && shot != null) Text(shot.caption, style = SType.Small, maxLines = 2, modifier = Modifier.padding(top = 3.dp, start = 2.dp))
                         }
                     }
                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }

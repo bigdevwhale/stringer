@@ -92,20 +92,24 @@ fun DeskScreen(home: Home, go: Go) {
             Masthead(home)
             Spacer(Modifier.height(18.dp))
 
-            val tg = home.telegram
+            // The evening flash comes on top of the walk's telegram, not in its place (#11).
             when {
-                tg != null -> InHand(home, go)
-                home.flashDue -> Flash(home) {
-                    scope.launch {
-                        val ok = withContext(Dispatchers.Default) { c.container.newsroom.flash() } != null
-                        if (ok) go.telegram()
+                home.flash != null -> { InHand(home, go, flash = true); Spacer(Modifier.height(12.dp)) }
+                home.flashDue -> {
+                    Flash(home) {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.Default) { c.container.newsroom.flash() } != null
+                            if (ok) go.telegram(flash = true)
+                        }
                     }
+                    Spacer(Modifier.height(12.dp))
                 }
-                else -> GoingOut(home) { w ->
-                    scope.launch {
-                        val ok = withContext(Dispatchers.Default) { c.container.newsroom.telegram(w) } != null
-                        if (ok) go.telegram()
-                    }
+            }
+            if (home.telegram != null) InHand(home, go)
+            else GoingOut(home) { w ->
+                scope.launch {
+                    val ok = withContext(Dispatchers.Default) { c.container.newsroom.telegram(w) } != null
+                    if (ok) go.telegram()
                 }
             }
 
@@ -179,23 +183,24 @@ private fun GoingOut(home: Home, onAsk: (Weather?) -> Unit) {
 
 /** A telegram in hand: its tape, tap to open. */
 @Composable
-private fun InHand(home: Home, go: Go) {
+private fun InHand(home: Home, go: Go, flash: Boolean = false) {
     val c = ctx()
-    val a = home.telegram ?: return
+    val a = home.hand(flash) ?: return
+    val t = home.handTg(flash)
     Box(
         Modifier
             .fillMaxWidth()
             .clip(S.RSm)
             .background(S.c.form)
-            .clickable(onClick = go::telegram)
+            .clickable { go.telegram(flash) }
             .padding(16.dp),
     ) {
         Column {
-            Text(stringResource(if (home.settings.telegram.flash) R.string.flash_in_hand else R.string.in_hand).uppercase(), style = SType.Eyebrow.copy(color = S.c.formInk))
+            Text(stringResource(if (t.flash) R.string.flash_in_hand else R.string.in_hand).uppercase(), style = SType.Eyebrow.copy(color = S.c.formInk))
             Spacer(Modifier.height(8.dp))
             tapeLines(tape(a.text(home.ru, home.feminine), stringResource(R.string.stop)), 22).forEachIndexed { i, l -> Strip(l, i) }
             Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.in_hand_since, T.time(home.settings.telegram.at)) + " · " + T.rubric(c, a.rubric), style = SType.Small)
+            Text(stringResource(R.string.in_hand_since, T.time(t.at)) + " · " + T.rubric(c, a.rubric), style = SType.Small)
         }
     }
 }

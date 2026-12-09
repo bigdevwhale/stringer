@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
@@ -60,6 +61,7 @@ import app.stringer.ui.theme.S
 import app.stringer.ui.theme.SType
 
 /** One filed frame on the proof: printed, captioned, with the editor's mark in the margin. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ShotScreen(id: Long, home: Home, go: Go) {
     val c = ctx()
@@ -75,6 +77,8 @@ fun ShotScreen(id: Long, home: Home, go: Go) {
     val k = Case.of(s.case)
     val count = home.shots.count { it.at <= s.at }
     val remark = remember(s.id) { T.remark(c, s, 0, count, home.feminine) }
+    // a better frame for the same slot of an investigation, a better bird above all (#13)
+    val again = app.stringer.ui.components.rememberPhoto { go.develop(it, "case", s.case, s.slot) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(if (k != null) T.case(c, k) else if (s.article) stringResource(R.string.article) else T.rubric(c, s.rubricOf), go::back) {
@@ -125,6 +129,17 @@ fun ShotScreen(id: Long, home: Home, go: Go) {
             if (task.isNotEmpty()) Text(stringResource(if (s.fallback) R.string.task_or else R.string.task_line, task), style = SType.Muted)
             if (k != null) Text("${T.case(c, k)} · ${s.slot}", style = SType.Muted)
             Text("${T.date(c, s.at)}, ${T.time(s.at)}", style = SType.Small)
+            // The rubric comes with the editor's task; a frame that turned out to be about something else moves (#18).
+            if (!s.inCase && !s.article) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.rubric_of), style = SType.Small)
+                Spacer(Modifier.height(4.dp))
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                    app.stringer.data.Rubric.entries.forEach { r ->
+                        app.stringer.ui.components.Chip(T.rubric(c, r), s.rubricOf == r) { c.container.write { newsroom.rubric(id, r) } }
+                    }
+                }
+            }
             Spacer(Modifier.height(14.dp))
             Text(remark, style = SType.Pencil, modifier = Modifier.rotate(-1.5f))
             Spacer(Modifier.height(20.dp))
@@ -136,6 +151,8 @@ fun ShotScreen(id: Long, home: Home, go: Go) {
                     SoftButton(stringResource(R.string.to_front), { c.container.write { newsroom.front(id) } }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Star)
                 }
             } else if (k != null) {
+                SoftButton(stringResource(R.string.replace_frame), again.ask, Modifier.fillMaxWidth(), icon = androidx.compose.material.icons.Icons.Rounded.PhotoCamera)
+                Spacer(Modifier.height(10.dp))
                 SoftButton(stringResource(R.string.open_case), { go.case(k) }, Modifier.fillMaxWidth())
             }
             Spacer(Modifier.height(6.dp))

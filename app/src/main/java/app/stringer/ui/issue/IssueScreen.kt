@@ -75,6 +75,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.takeOrElse
 
 /** A week's issue, laid out as a newspaper page: the front, the rubrics, small ads in the gaps. */
 @Composable
@@ -127,7 +128,7 @@ fun IssueScreen(week: Long, home: Home, go: Go) {
             Spacer(Modifier.height(24.dp))
         }
     }
-    cards?.let { files -> SlidesPreview(files, { cards = null }) { Slides.share(c, files); cards = null } }
+    cards?.let { files -> SlidesPreview(files, { cards = null }, number) { Slides.share(c, files); cards = null } }
 }
 
 /**
@@ -199,9 +200,26 @@ private fun Cut(breaks: Breaks?, key: String) {
     if (breaks != null) Spacer(Modifier.fillMaxWidth().onGloballyPositioned { breaks.at[key] = it })
 }
 
+/**
+ * The paper's look (#17): its newsprint and ink, and the colour of the masthead and the thick rules.
+ * The evening paper puts them in red; the old bound volume has yellowed paper and brown ink.
+ */
+private val LocalAccent = androidx.compose.runtime.staticCompositionLocalOf { androidx.compose.ui.graphics.Color.Unspecified }
+
 /** The page itself, also what gets shared and printed. */
 @Composable
 fun Page(week: Long, home: Home, go: Go?, breaks: Breaks? = null) {
+    val base = S.c
+    val (pal, accent) = when (home.settings.design) {
+        app.stringer.data.Design.CLASSIC -> base to base.print
+        app.stringer.data.Design.EVENING -> base.copy(newsprint = androidx.compose.ui.graphics.Color(0xFFF7F4EE), print = androidx.compose.ui.graphics.Color(0xFF161616)) to base.red
+        app.stringer.data.Design.OLD -> base.copy(newsprint = androidx.compose.ui.graphics.Color(0xFFE8DABA), print = androidx.compose.ui.graphics.Color(0xFF3B2A1B)) to androidx.compose.ui.graphics.Color(0xFF3B2A1B)
+    }
+    androidx.compose.runtime.CompositionLocalProvider(app.stringer.ui.theme.LocalPalette provides pal, LocalAccent provides accent) { PageBody(week, home, go, breaks) }
+}
+
+@Composable
+private fun PageBody(week: Long, home: Home, go: Go?, breaks: Breaks? = null) {
     val c = ctx()
     val frames = home.inWeek(week)
     val lead = home.lead(frames)
@@ -217,7 +235,7 @@ fun Page(week: Long, home: Home, go: Go?, breaks: Breaks? = null) {
             Text(stringResource(R.string.issue_ear_price), style = Ear, textAlign = TextAlign.End)
         }
         Spacer(Modifier.height(6.dp))
-        Text(T.paper(c, home.settings.paper), style = SType.Mast.copy(fontSize = 36.sp, lineHeight = 40.sp, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth())
+        Text(T.paper(c, home.settings.paper), style = SType.Mast.copy(fontSize = 36.sp, lineHeight = 40.sp, textAlign = TextAlign.Center, color = LocalAccent.current), modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(4.dp))
         Thick()
         Ears(T.dateline(c, sunday), stringResource(R.string.issue_weekly), Modifier.padding(vertical = 3.dp))
@@ -449,7 +467,7 @@ private fun Ears(left: String, right: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Thick() = Box(Modifier.fillMaxWidth().height(2.5.dp).background(S.c.print))
+private fun Thick() = Box(Modifier.fillMaxWidth().height(2.5.dp).background(LocalAccent.current.takeOrElse { S.c.print }))
 
 @Composable
 private fun Thin() = Box(Modifier.fillMaxWidth().height(1.dp).background(S.c.print))

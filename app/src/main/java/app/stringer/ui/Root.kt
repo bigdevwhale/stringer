@@ -83,6 +83,13 @@ class Home(
     /** The telegram in hand, if any. */
     val telegram: Assignment? = catalogue[settings.telegram.id]
 
+    /** The evening flash in hand, held beside the walk's own telegram (#11). */
+    val flash: Assignment? = catalogue[settings.flashTg.id]
+
+    /** The telegram in one hand or the other. */
+    fun hand(flash: Boolean): Assignment? = if (flash) this.flash else telegram
+    fun handTg(flash: Boolean) = if (flash) settings.flashTg else settings.telegram
+
     /** Frames for the weekly issues: everything but investigations. */
     val published: List<Shot> = shots.filter { !it.inCase }
 
@@ -108,15 +115,15 @@ class Home(
     val daypart = Editor.daypart(clock)
     val toSunset = Editor.toSunset(clock)
 
-    /** The evening flash is due: dusk now, nothing in hand, none sent today. */
-    val flashDue: Boolean = daypart == app.stringer.data.Daypart.DUSK && !settings.telegram.open && settings.flashDay != today.toEpochDay()
+    /** The evening flash is due: dusk now, no flash in hand, none sent today. The walk's own telegram stays where it is (#11). */
+    val flashDue: Boolean = daypart == app.stringer.data.Daypart.DUSK && !settings.flashTg.open && settings.flashDay != today.toEpochDay()
 
     fun case(k: Case) = k.filed(shots)
 }
 
 /** Everything a screen can open. */
 class Go(private val nav: NavHostController) {
-    fun telegram() = nav.navigate("telegram") { launchSingleTop = true }
+    fun telegram(flash: Boolean = false) = nav.navigate("telegram?flash=$flash") { launchSingleTop = true }
     fun issue(week: Long) = nav.navigate("issue/$week") { launchSingleTop = true }
     fun archive() = nav.navigate("archive") { launchSingleTop = true }
     fun cases() = nav.navigate("cases") { launchSingleTop = true }
@@ -160,7 +167,7 @@ fun StringerRoot(settings: Settings) {
     }
 
     Box(Modifier.fillMaxSize().background(S.c.bg)) {
-        CompositionLocalProvider(LocalPress provides settings.press) {
+        CompositionLocalProvider(LocalPress provides settings.press, app.stringer.ui.art.LocalScreen provides settings.screen) {
             NavHost(
                 navController = nav,
                 startDestination = start,
@@ -172,7 +179,9 @@ fun StringerRoot(settings: Settings) {
             ) {
                 composable("welcome") { WelcomeScreen { nav.navigate("desk") { popUpTo("welcome") { inclusive = true } } } }
                 composable("desk") { DeskScreen(home, go) }
-                composable("telegram") { TelegramScreen(home, go) }
+                composable("telegram?flash={flash}", arguments = listOf(navArgument("flash") { type = NavType.BoolType; defaultValue = false })) { e ->
+                    TelegramScreen(home, go, e.arguments?.getBoolean("flash") ?: false)
+                }
                 composable(
                     "develop/{photo}?mode={mode}&case={case}&slot={slot}",
                     arguments = listOf(
