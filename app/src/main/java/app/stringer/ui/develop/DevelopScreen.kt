@@ -124,7 +124,9 @@ fun DevelopScreen(photo: String, mode: String, case: String, slot: String, home:
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.caption_hint), style = SType.Small, modifier = Modifier.weight(1f))
-                if (a != null || k != null) Chip(stringResource(R.string.caption_task), false) { caption = task }
+                // with the «or» chosen, the caption is the fallback that was shot, not the main task (#21)
+                val spare = a?.let { home.catalogue.fallback(it.thing) }?.takeIf { fallback && !it.blank }?.text(home.ru)?.replaceFirstChar { it.uppercase() }
+                if (a != null || k != null) Chip(stringResource(R.string.caption_task), false) { caption = spare ?: task }
             }
             Spacer(Modifier.height(18.dp))
             PrimaryButton(

@@ -1,1 +1,1 @@
-Sharing an issue sends a carousel of 4:5 cards for social networks instead of one tall picture, with a preview to swipe through first.
+If you shot the fallback of a task, «As in the task» now puts the fallback in the caption, not the main task.

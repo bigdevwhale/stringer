@@ -6,6 +6,15 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.6.1] - 2026-12-21
+
+### Fixed
+- **The caption of a fallback (#21):** with «The or» chosen, «As in the task» fills the caption with the fallback that was shot, not the main task.
+
+<!-- tg
+Если снимали запасной вариант задания, кнопка «Как в задании» теперь подставляет в подпись именно его
+-->
+
 ## [1.6.0] - 2026-12-09
 
 ### Added
